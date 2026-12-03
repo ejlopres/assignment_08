@@ -1,12 +1,54 @@
-Write your reflection here.
-
-See reflection.md for what makes a good reflection — be specific, use the
-terminology from this assignment (heatmap, violin plot, interactive chart, hover,
-Folium marker, popup, choropleth, GeoJSON, polygon, spatial join,
-point-in-polygon, coordinate reference system, projection, centroid, haversine
-distance, feature engineering, rule-based classification, validation set,
-agreement, anchor, site score), and make it actionable.
-
-Two questions to answer along the way:
-- Why does the "where members live" map point to the wrong place?
-- What can't this data tell you? (Think about the members who live in Clay.)
+Reflection: Where Should Salt City Coffee Open Shop #4?
+ 
+Why the "where members live" map points to the wrong place
+ 
+The choropleth of members_by_zip colors each ZIP polygon by how many members saved a Home there, and Clay (13041, 745 members) is the 
+darkest. But that map answers "where do members sleep?", not "where are members when they want coffee?". Most Clay members commute: 
+their saved Work is in the city, and the classifier labels their visits "on the way to work", "during work" or "on the way home". Each 
+of those visits gets an anchor, the member's Work ZIP, so the demand lands downtown and in the Carrier Circle corridor, not in Clay. 
+Only "near home" visits anchor to the Home ZIP, and "other" visits anchor nowhere. When I colored the ZIPs by anchored visits and 
+applied the site score (ZIPs within 2.5 km of one of our shops are served and score 0; a rival within 2.5 km halves the score), the 
+top-ranked ZIP was 13057, the Carrier Circle corridor, not Clay. Clay is where members live; 13057 is where they are when they buy. A 
+shop should go where the buying happens.
+ 
+How I built the classifier
+ 
+This is rule-based classification, not machine learning: I chose the five reasons up front and wrote the rules myself. The baseline 
+used only the clock (hour, weekday), so it could never say "other" and could not tell a commute stop from a stop far from the route. 
+The fix was feature engineering with place: haversine distance from Home (d_home) and Work (d_work), plus the detour, which is 
+d_home + d_work minus the home-to-work distance. A shop on the route adds almost no detour; a shop across town adds a lot. My rules: 
+a weekday morning visit with a small detour is "on the way to work", a midday visit near Work is "during work", an evening visit with 
+a small detour is "on the way home", a visit near Home is "near home", and anything else is "other". Members with no saved Work have a 
+missing d_work and detour, so those comparisons are False and they can only be "near home" or "other".
+ 
+I checked the rules against the survey, which acts as a validation set I never see. The scorer reports agreement (correct divided by 
+actual) overall and per reason. [Fill in: my overall agreement was __%, and my weakest reason was __ at __%, most confused with __.] 
+[Fill in what I changed after reading that table, and whether the score went up.] The "eye test" on the reason-by-hour heatmap and the 
+violin plots was a second check: commute reasons should sit in the morning and late afternoon, and Westcott's "near home" violin should 
+have a long tail of big weekend brunch totals.
+ 
+Spatial skills
+ 
+A spatial join (point-in-polygon) with GeoPandas gave each Home and Work point its ZIP. Centroids needed a projection: I converted the 
+polygons to a meters-based coordinate reference system (EPSG:32618), took the centroid, and converted back to latitude/longitude, 
+because degrees of longitude and latitude are not the same length. The choropleth needed the ZIPs as GeoJSON so Plotly could match 
+each polygon to a row by its zip. The Folium shop map uses markers, circle sizes scaled by revenue, and popups, and the interactive 
+Plotly trend lines let me hover to read each month's numbers.
+ 
+What this data cannot tell us
+ 
+The data cannot explain why Clay members buy where they do, or what they would do if there were a shop in Clay. Members who live in 
+Clay and drive downtown every day may stop at a Clay shop on the way, and we have no way to see that demand because no Clay shop exists; 
+our orders only record choices among shops that already exist. Members only appear if they joined the loyalty program, so the data is 
+biased toward people who already like us, and may miss non-members entirely. Home and Work are rounded to a city block and self-saved, 
+so some are stale or wrong. The survey covers only about 1,000 visits, so rare reasons like "other" (about 40 survey visits) are scored 
+on small samples. Straight-line haversine distance also ignores roads and traffic, and the site score ignores rent, parking, foot traffic 
+and rival quality.
+ 
+What I would do next
+ 
+Before signing a lease, I would survey Clay members directly about whether they would use a closer shop, test the site score with 
+road-network drive times instead of haversine distance, and compare the 13057 recommendation against a trial pop-up there. I would also 
+tune the classifier's cut-offs (ON_ROUTE_KM, NEAR_WORK_KM, NEAR_HOME_KM) on a rule of thumb that makes sense, not on the survey's quirks, 
+because the grader scores my rules on every visit, not just the surveyed ones.
+ 
